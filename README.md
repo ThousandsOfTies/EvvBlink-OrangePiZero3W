@@ -2,7 +2,7 @@
 
 Orange Pi Zero 3W で外付け LED を500 msごとに反転します。ボタンを押すたびに125 msと500 msを切り替え、押し続けても切り替えは1回です。
 
-共通アプリ [evv-app-blink](https://github.com/ThousandsOfTies/evv-app-blink)、基板 [evv-board-orangepi-zero3w](https://github.com/ThousandsOfTies/evv-board-orangepi-zero3w)、Web Bridge [gar-tools](https://github.com/ThousandsOfTies/gar-tools) をそれぞれ `sources/app`、`sources/board`、`sources/tools` に固定しています。[EvvBlink-RPI5](https://github.com/ThousandsOfTies/EvvBlink-RPI5) と同じ Linux GPIO v2 の構成です。
+共通アプリ [evv-app-blink](https://github.com/ThousandsOfTies/evv-app-blink)、基板 [evv-board-orangepi-zero3w](https://github.com/ThousandsOfTies/evv-board-orangepi-zero3w)、Web Bridge [evv-tools](https://github.com/ThousandsOfTies/evv-tools) をそれぞれ `repos/app`、`repos/board`、`repos/tools` に固定しています。[EvvBlink-RPI5](https://github.com/ThousandsOfTies/EvvBlink-RPI5) と同じ Linux GPIO v2 の構成です。
 
 ## ビルド
 
