@@ -108,17 +108,48 @@ def build():
     print(verify())
 
 
+def write_if_changed(path, content):
+    encoded = content.encode("utf-8")
+    if not path.exists() or path.read_bytes() != encoded:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(encoded)
+
+
+def prepare():
+    _, _, chip, lines = wiring()
+    OUTPUT.mkdir(exist_ok=True)
+    write_if_changed(
+        OUTPUT / "pins.h",
+        "#pragma once\nnamespace pins {\n"
+        f"constexpr int button = {lines['button']};\n"
+        f"constexpr int led = {lines['led']};\n"
+        f"constexpr char device[] = {json.dumps(chip['device'])};\n"
+        f"constexpr char button_name[] = {json.dumps(chip['line_names'][str(lines['button'])])};\n"
+        f"constexpr char led_name[] = {json.dumps(chip['line_names'][str(lines['led'])])};\n"
+        f"constexpr char label[] = {json.dumps(chip['label'])};\n}}\n",
+    )
+    rows = [
+        "name,chip,line,direction,role,active,pull",
+        f"button,{chip['device']},{lines['button']},input,button,low,pull-up",
+        f"led,{chip['device']},{lines['led']},output,led,high,",
+    ]
+    write_if_changed(OUTPUT / "gpio.csv", "\n".join(rows) + "\n")
+    print(f"{chip['device']} ({chip['label']}): {lines}")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", nargs="?", choices=("build", "validate", "verify", "simulation"), default="build")
+    parser.add_argument("action", nargs="?", choices=("build", "prepare", "validate", "verify", "simulation"), default="build")
     args = parser.parse_args()
     try:
         if args.action == "validate":
             _, _, chip, lines = wiring()
             print(f"{chip['device']} ({chip['label']}): {lines}")
-        elif args.action == "simulation":
-            build()
-        elif args.action == "verify":
+        elif args.action == "prepare":
+            prepare()
+        elif args.action in ("simulation", "verify"):
+            if not (OUTPUT / "blink").is_file():
+                raise ValueError("Run evv product build first")
             print(verify())
         else:
             build()

@@ -1,6 +1,7 @@
 # EvvBlink-OrangePiZero3W
 
 Orange Pi Zero 3W で外付け LED を500 msごとに反転します。ボタンを押すたびに125 msと500 msを切り替え、押し続けても切り替えは1回です。
+[EvvKoyori-M5StickS3](../EvvKoyori-M5StickS3/README.md) 準拠の統一構成（`build.py`・`simulate.py`・`simulation/server.py`・`start`/`status`/`logs`/`stop` フック）へ移行済みです。詳細は [BUILD.md](BUILD.md) を参照してください。
 
 共通アプリ [evv-app-blink](https://github.com/ThousandsOfTies/evv-app-blink)、基板 [evv-board-orangepi-zero3w](https://github.com/ThousandsOfTies/evv-board-orangepi-zero3w)、Web Bridge [evv-tools](https://github.com/ThousandsOfTies/evv-tools) をそれぞれ `repos/app`、`repos/board`、`repos/tools` に固定しています。[EvvBlink-RPI5](https://github.com/ThousandsOfTies/EvvBlink-RPI5) と同じ Linux GPIO v2 の構成です。
 
@@ -12,21 +13,24 @@ Linux または WSL で Python 3.11 以上、[EmbeddedWorkbench](https://github.
 git clone --recurse-submodules https://github.com/ThousandsOfTies/EvvBlink-OrangePiZero3W.git
 cd EvvBlink-OrangePiZero3W
 evv product validate
+evv sim list
 evv product build
-evv product build --for simulation
+evv sim build
 (cd .evv && sha256sum -c SHA256SUMS)
 ```
 
-どちらのビルドも同じソースから静的リンクした ARM64 ELF `.evv/blink` を生成します。シミュレーション用だけでもビルドできます。
+`evv product build` で静的リンクした ARM64 ELF `.evv/blink` を生成します。`evv sim build` はその ELF の形式と SHA-256 を照合します。実機用の成果物を再コンパイルせずに使います。
 
 ## 仮想GPIO
 
 ARM64 Linux の専用環境で aiohttp、gpio-sim、マウント済みの configfs を用意し、仮想GPIOを作成できる権限で実行します。他のEVV仮想デバイスとの同時起動はできません。
 
 ```sh
-evv product sim start
-evv product sim test
-evv product sim stop
+evv sim start
+evv sim status
+evv sim test
+evv sim logs
+evv sim stop
 ```
 
 起動中は [WebPanel](http://127.0.0.1:8803/) のボタンで操作できます。テストはLED反転回数と長押し動作を調べます。

@@ -1,23 +1,42 @@
-"""Run the Orange Pi Zero 3W Blink artifact with the shared Web Bridge."""
-
+"""Evv lifecycle hooks for EvvBlink-OrangePiZero3W (Linux gpio-sim / shared Web Bridge)."""
 import json
+import os
+import signal
+import subprocess
 import sys
 import time
-from urllib.request import Request, urlopen
+from urllib.request import ProxyHandler, Request, build_opener
 
-from build import OUTPUT, ROOT, verify, wiring
-from embedded_workbench.linux_sim import local_devices
+from build import ROOT, verify, wiring
 
-PORT = 8803
+PORT = int(os.getenv("EVV_PANEL_PORT", "8803"))
 URL = f"http://127.0.0.1:{PORT}"
+LOG = ROOT / ".evv" / ("sim.log" if PORT == 8803 else f"sim-{PORT}.log")
+PID_FILE = ROOT / ".evv" / ("sim.pid" if PORT == 8803 else f"sim-{PORT}.pid")
+PRODUCT_ID = "blink-orangepi-zero3w"
+OPENER = build_opener(ProxyHandler({}))
 
 
 def request(path, data=None):
     req = URL + path
     if data is not None:
         req = Request(req, json.dumps(data).encode(), {"Content-Type": "application/json"})
-    with urlopen(req, timeout=2) as response:
+    with OPENER.open(req, timeout=2) as response:
         return json.load(response)
+
+
+def state():
+    try:
+        return request("/api/state")
+    except OSError:
+        return None
+
+
+def read_pid():
+    try:
+        return int(PID_FILE.read_text(encoding="ascii").strip())
+    except (OSError, ValueError):
+        return None
 
 
 def edge_count(line, seconds):
@@ -63,23 +82,83 @@ def test():
 
 
 def run():
-    manifest, _, _, _ = wiring()
-    runtime = ROOT / manifest["components"]["tools"] / "targets/linux-device/runtime"
-    print(verify(), flush=True)
-    with local_devices(runtime=runtime, hardware=OUTPUT, binaries=OUTPUT, port=PORT) as sim:
-        sim.start_bridge(ROOT / "panel")
-        sim.launch([str(OUTPUT / "blink"), "--gpiochip", str(sim.chip)])
-        sim.wait()
+    raise SystemExit(subprocess.call([sys.executable, "-u", "-B", "simulation/server.py"], cwd=ROOT))
+
+
+def start():
+    if state() is not None:
+        print(URL)
+        return
+    if sys.platform != "linux":
+        raise SystemExit("Local gpio-sim simulation requires Linux or WSL root.")
+    LOG.parent.mkdir(exist_ok=True)
+    with LOG.open("wb") as log:
+        proc = subprocess.Popen(
+            [sys.executable, "-u", "-B", "simulation/server.py"],
+            cwd=ROOT,
+            stdin=subprocess.DEVNULL,
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    PID_FILE.write_text(f"{proc.pid}\n", encoding="ascii")
+    for _ in range(120):
+        if state() is not None:
+            print(URL)
+            return
+        if proc.poll() is not None:
+            break
+        time.sleep(0.2)
+    raise SystemExit(f"Simulator failed to start. See {LOG}")
+
+
+def status():
+    current = state()
+    print(json.dumps({
+        "product": PRODUCT_ID,
+        "url": URL,
+        "ready": current is not None,
+        "pid": read_pid(),
+        "state": current,
+    }, ensure_ascii=False))
+
+
+def logs():
+    if not LOG.is_file():
+        print("No simulator logs found.")
+        return
+    print(LOG.read_text(encoding="utf-8", errors="replace")[-3500:])
+
+
+def stop():
+    pid = read_pid()
+    if pid is not None and os.name != "nt":
+        try:
+            os.killpg(pid, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        for _ in range(80):
+            try:
+                os.kill(pid, 0)
+            except ProcessLookupError:
+                break
+            time.sleep(0.1)
+        else:
+            try:
+                os.killpg(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+    PID_FILE.unlink(missing_ok=True)
+    print("Stopped")
 
 
 if __name__ == "__main__":
     try:
-        if sys.argv[1:] == ["test"]:
-            test()
-        elif not sys.argv[1:]:
-            run()
-        else:
-            raise ValueError("Usage: simulate.py [test]")
+        cmd = sys.argv[1] if len(sys.argv) > 1 else "start"
+        actions = {"start": start, "run": run, "status": status, "test": test, "logs": logs, "stop": stop}
+        if cmd not in actions:
+            raise ValueError("Expected start | run | status | test | stop | logs")
+        actions[cmd]()
     except KeyboardInterrupt:
         pass
     except (OSError, KeyError, ValueError, RuntimeError) as error:
