@@ -18,6 +18,11 @@
       "build.py",
       "simulation"
     ],
+    "simulators": {
+      "openvmm": {
+        "profile": "blink-orangepi-zero3w"
+      }
+    },
     "simulator": {
       "run": [
         "simulate.py",
